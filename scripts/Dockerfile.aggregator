@@ -1,0 +1,40 @@
+# Build Stage
+FROM golang:1.21-alpine AS builder
+
+WORKDIR /build
+
+# Copy go mod
+COPY src/aggregator/go.mod src/aggregator/go.sum ./
+RUN go mod download
+
+# Copy source code
+COPY src/aggregator/ .
+COPY src/shared-libs ../shared-libs
+
+# Build the binary
+RUN CGO_ENABLED=1 GOOS=linux go build -a -installsuffix cgo -o aggregator .
+
+# Runtime Stage
+FROM alpine:latest
+
+# Install ca-certificates for HTTPS calls
+RUN apk --no-cache add ca-certificates curl
+
+WORKDIR /app
+
+# Copy the binary from builder stage
+COPY --from=builder /build/aggregator .
+
+# Create non-root user
+RUN adduser -D -s /bin/sh appuser && \
+    chown -R appuser:appuser /app
+USER appuser
+
+# Health check endpoint
+RUN echo '#!/bin/sh' > /health.sh && \
+    echo 'curl -f http://localhost:8080/health || exit 1' >> /health.sh && \
+    chmod +x /health.sh
+
+EXPOSE 8080
+
+CMD ["./aggregator"]

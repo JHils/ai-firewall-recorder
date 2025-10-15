@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  # ================================
+  # AGGREGATOR (Central Intelligence Hub)
+  # ================================
+  aggregator:
+    build:
+      context: ./src/aggregator
+      dockerfile: ../../scripts/Dockerfile.aggregator
+    ports:
+      - "8080:8080"
+    environment:
+      # SQLite for easy deployment (upgrade to PostgreSQL for production scale)
+      - DATABASE_URL=sqlite:./capsules.db
+      - LOG_LEVEL=info
+      - CORS_ALLOWED_ORIGINS=*
+    volumes:
+      - aggregator_data:/app
+    networks:
+      - ai-firewall
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ================================
+  # DASHBOARD (Web UI)
+  # ================================
+  dashboard:
+    build:
+      context: ./src/dashboard
+      dockerfile: ../../scripts/Dockerfile.dashboard
+    ports:
+      - "5173:5173"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080
+    depends_on:
+      aggregator:
+        condition: service_healthy
+    networks:
+      - ai-firewall
+
+# ================================
+# NETWORKS & VOLUMES
+# ================================
+networks:
+  ai-firewall:
+    driver: bridge
+
+volumes:
+  aggregator_data:
